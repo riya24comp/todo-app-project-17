@@ -1,12 +1,11 @@
 const mongoose = require('mongoose');
 
 const taskSchema = new mongoose.Schema({
-  // CONNECTS TASKS TO RESPECTIVE USERS
   user_id: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'User', 
     required: true,
-    index: true // Makes searching tasks by user ID much faster
+    index: true 
   },
   title: { 
     type: String, 
@@ -30,6 +29,11 @@ const taskSchema = new mongoose.Schema({
   due_date: { 
     type: Date 
   },
+  // NEW FIELD FOR TASK 4: Time Tracking
+  estimated_time: { 
+    type: Number, 
+    default: 0 
+  }, // Stored in minutes
   created_at: { 
     type: Date, 
     default: Date.now 
