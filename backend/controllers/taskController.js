@@ -104,14 +104,30 @@ const createTask = async (req, res, next) => {
       }
     }
 
-    // 5. Construct task with server-enforced user_id (prevents client spoofing)
+    // 5. Validate estimated_time if provided (finite, non-negative number in minutes)
+    let parsedEstimatedTime;
+    if (req.body.estimated_time !== undefined) {
+      if (
+        typeof req.body.estimated_time !== 'number' ||
+        !Number.isFinite(req.body.estimated_time) ||
+        req.body.estimated_time < 0
+      ) {
+        return res.status(400).json({
+          message: 'estimated_time must be a finite, non-negative number'
+        });
+      }
+      parsedEstimatedTime = req.body.estimated_time;
+    }
+
+    // 6. Construct task with server-enforced user_id (prevents client spoofing)
     const newTask = await Task.create({
       user_id: req.user._id,
       title: title.trim(),
       description: typeof description === 'string' ? description.trim() : '',
       ...(status && { status }),
       ...(priority && { priority }),
-      ...(parsedDueDate && { due_date: parsedDueDate })
+      ...(parsedDueDate && { due_date: parsedDueDate }),
+      ...(parsedEstimatedTime !== undefined && { estimated_time: parsedEstimatedTime })
     });
 
     return res.status(201).json(newTask);
@@ -189,6 +205,19 @@ const updateTask = async (req, res, next) => {
         }
         task.due_date = parsedDate;
       }
+    }
+
+    if (req.body.estimated_time !== undefined) {
+      if (
+        typeof req.body.estimated_time !== 'number' ||
+        !Number.isFinite(req.body.estimated_time) ||
+        req.body.estimated_time < 0
+      ) {
+        return res.status(400).json({
+          message: 'estimated_time must be a finite, non-negative number'
+        });
+      }
+      task.estimated_time = req.body.estimated_time;
     }
 
     // 4. Save and return updated task
