@@ -180,6 +180,16 @@
                     </article>
                 </section>
 
+                <div class="timer-reminder" id="timerReminder" role="status" aria-live="polite" hidden>
+                    <span class="timer-reminder-icon">
+                        <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#i-clock"></use></svg>
+                    </span>
+                    <p><strong>Long session reminder</strong> — this timer has been running for over two hours. Consider taking a break.</p>
+                    <button class="icon-btn" type="button" data-timer-action="dismiss-reminder" aria-label="Dismiss reminder">
+                        <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#i-x"></use></svg>
+                    </button>
+                </div>
+
                 <section class="panel" id="tasksPanel" aria-labelledby="tasksTitle">
                     <div class="panel-head">
                         <div class="panel-title">
@@ -309,6 +319,21 @@
         </div>
     </dialog>
 
+    <dialog class="timer-history-dialog" id="timerHistoryDialog" aria-labelledby="timerHistoryTitle">
+        <header class="timer-history-head">
+            <div>
+                <p class="drawer-kicker">Time tracking</p>
+                <h2 id="timerHistoryTitle">Time entries</h2>
+            </div>
+            <button type="button" class="icon-btn" id="closeTimerHistory" aria-label="Close time entries">
+                <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#i-x"></use></svg>
+            </button>
+        </header>
+        <div class="timer-history-content" id="timerHistoryContent" aria-live="polite">
+            <p class="column-empty">Loading time entries...</p>
+        </div>
+    </dialog>
+
     <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
     <script src="../js/config.js"></script>
@@ -317,6 +342,7 @@
     <script src="../js/api.js"></script>
     <script src="../js/ui.js"></script>
     <script src="../js/router.js"></script>
+    <script src="../js/timer.js"></script>
     <script src="../js/dashboard.js"></script>
 </body>
 
