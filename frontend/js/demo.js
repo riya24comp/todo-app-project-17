@@ -50,7 +50,7 @@ const DemoDB = (() => {
             { id: "t_14", user_id: "u_admin", title: "Review workspace permissions", description: "Confirm admins are read-only and users can only manage their own tasks.", status: "pending", priority: "high", due_date: at(2), created_at: at(-1) }
         ];
 
-        return { users, tasks };
+        return { users, tasks, time_sessions: [] };
     }
 
     function persist() {
@@ -69,6 +69,7 @@ const DemoDB = (() => {
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed?.users) && Array.isArray(parsed?.tasks)) {
+                    if (!Array.isArray(parsed.time_sessions)) parsed.time_sessions = [];
                     memory = parsed;
                     return memory;
                 }
@@ -184,6 +185,161 @@ const DemoDB = (() => {
         /* Authenticated routes */
         const user = currentUser(db);
         if (!user) throw fail("Session expired. Please login again.", 401);
+
+        if (parts[0] === "timer") {
+            const sessions = db.time_sessions.filter(session => session.user_id === user.id);
+            const now = new Date();
+            const nowIso = now.toISOString();
+            const durationBetween = (start, end) => Math.max(0, Date.parse(end) - Date.parse(start)) / 60000;
+            const totalForTask = taskId => sessions
+                .filter(session => session.task_id === taskId && session.status !== "running")
+                .reduce((total, session) => total + Number(session.duration_minutes || 0), 0);
+
+            if (verb === "GET" && parts[1] === "active") {
+                const activeSession = sessions.find(session => session.status === "running") || null;
+                const pausedSessions = sessions.filter(session => session.status === "paused");
+                const currentElapsed = activeSession ? durationBetween(activeSession.start_time, nowIso) : 0;
+                return {
+                    server_time: nowIso,
+                    active_session: activeSession ? clone(activeSession) : null,
+                    paused_sessions: clone(pausedSessions),
+                    previously_logged_minutes: activeSession ? totalForTask(activeSession.task_id) : 0,
+                    current_elapsed_minutes: currentElapsed,
+                    exceeded_two_hours: currentElapsed > 120
+                };
+            }
+
+            if (verb === "POST" && parts[1] === "start") {
+                const taskId = String(body?.task_id || "");
+                const task = db.tasks.find(item => item.id === taskId && item.user_id === user.id);
+                if (!task) throw fail("Task not found.", 404);
+
+                const running = sessions.find(session => session.status === "running");
+                if (running) {
+                    throw fail("A timer is already running. Pause or stop it before starting another.", 409);
+                }
+
+                const paused = sessions
+                    .filter(session => session.task_id === taskId && session.status === "paused")
+                    .sort((a, b) => Date.parse(b.end_time) - Date.parse(a.end_time));
+                paused.forEach(session => { session.status = "completed"; });
+
+                const session = {
+                    _id: makeId("s"),
+                    task_id: taskId,
+                    user_id: user.id,
+                    start_time: nowIso,
+                    end_time: null,
+                    duration_minutes: 0,
+                    status: "running"
+                };
+                db.time_sessions.push(session);
+                persist();
+                return {
+                    message: paused.length ? "Timer resumed" : "Timer started",
+                    resumed: paused.length > 0,
+                    server_time: nowIso,
+                    session: clone(session),
+                    previously_logged_minutes: totalForTask(taskId)
+                };
+            }
+
+            if (verb === "POST" && (parts[1] === "pause" || parts[1] === "stop")) {
+                const sessionId = String(body?.session_id || "");
+                const session = sessions.find(item => item._id === sessionId);
+                if (!session) throw fail("Time session not found.", 404);
+
+                if (parts[1] === "pause") {
+                    if (session.status !== "running") throw fail("Only a running timer can be paused.", 409);
+                    session.end_time = nowIso;
+                    session.duration_minutes = durationBetween(session.start_time, nowIso);
+                    session.status = "paused";
+                    persist();
+                    return { message: "Timer paused", session: clone(session), task_total_minutes: totalForTask(session.task_id) };
+                }
+
+                if (session.status !== "running" && session.status !== "paused") {
+                    throw fail("Timer is already stopped.", 409);
+                }
+                const currentElapsed = session.status === "running" ? durationBetween(session.start_time, nowIso) : session.duration_minutes;
+                if (session.status === "running") {
+                    session.end_time = nowIso;
+                    session.duration_minutes = currentElapsed;
+                }
+                session.status = "completed";
+                persist();
+                return {
+                    message: "Timer stopped",
+                    session: clone(session),
+                    task_total_minutes: totalForTask(session.task_id),
+                    exceeded_two_hours: currentElapsed > 120
+                };
+            }
+
+            if (verb === "PATCH" && parts[1] === "edit") {
+                const session = sessions.find(item => item._id === String(body?.session_id || ""));
+                if (!session) throw fail("Time session not found.", 404);
+                if (session.status !== "completed") throw fail("Only completed time entries can be edited.", 409);
+
+                const start = Date.parse(body?.start_time);
+                const end = Date.parse(body?.end_time);
+                if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+                    throw fail("end_time must be strictly after start_time.");
+                }
+                if (start > Date.now() || end > Date.now()) throw fail("Timestamps cannot be in the future.");
+
+                const overlaps = sessions.some(item => item._id !== session._id
+                    && item.task_id === session.task_id
+                    && item.status === "completed"
+                    && start < Date.parse(item.end_time)
+                    && end > Date.parse(item.start_time));
+                if (overlaps) throw fail("Edited time interval overlaps with an existing time entry.", 409);
+
+                session.start_time = new Date(start).toISOString();
+                session.end_time = new Date(end).toISOString();
+                session.duration_minutes = durationBetween(session.start_time, session.end_time);
+                persist();
+                return { message: "Time entry updated", session: clone(session), task_total_minutes: totalForTask(session.task_id) };
+            }
+
+            if (verb === "GET" && parts[1] === "sessions") {
+                const params = new URLSearchParams(endpoint.split("?")[1] || "");
+                const taskId = params.get("task_id");
+                const filtered = sessions
+                    .filter(session => !taskId || session.task_id === taskId)
+                    .map(session => {
+                        const task = db.tasks.find(item => item.id === session.task_id);
+                        return {
+                            ...clone(session),
+                            task_title: task?.title || "Deleted task",
+                            task_deleted: !task,
+                            recorded_duration_minutes: session.duration_minutes,
+                            live_elapsed_minutes: session.status === "running"
+                                ? durationBetween(session.start_time, nowIso)
+                                : 0,
+                            can_edit: session.status === "completed",
+                            can_delete: session.status === "completed"
+                        };
+                    })
+                    .sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
+                const page = Math.max(1, Number(params.get("page")) || 1);
+                const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+                const offset = (page - 1) * limit;
+                const result = filtered.slice(offset, offset + limit);
+                return {
+                    sessions: result,
+                    pagination: {
+                        page,
+                        limit,
+                        total_items: filtered.length,
+                        total_pages: Math.ceil(filtered.length / limit),
+                        has_next_page: offset + limit < filtered.length,
+                        has_prev_page: page > 1
+                    },
+                    server_time: nowIso
+                };
+            }
+        }
 
         if (verb === "GET" && path === "/tasks") {
             return { tasks: sortByDueDate(clone(db.tasks.filter(task => task.user_id === user.id))) };

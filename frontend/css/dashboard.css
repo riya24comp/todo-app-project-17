@@ -665,6 +665,177 @@ body.app-page {
     color: var(--danger);
 }
 
+.timer-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 9px;
+}
+
+.timer-clock {
+    min-width: 62px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.timer-button,
+.timer-history-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    transition: background var(--speed) var(--ease), border-color var(--speed) var(--ease);
+}
+
+.timer-button:hover,
+.timer-history-button:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-3);
+}
+
+.timer-button .icon,
+.timer-history-button .icon {
+    width: 13px;
+    height: 13px;
+}
+
+.timer-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.timer-reminder {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--warning);
+    border-radius: var(--r-md);
+    background: var(--warning-soft);
+    color: var(--text);
+}
+
+.timer-reminder[hidden] {
+    display: none;
+}
+
+.timer-reminder p {
+    flex: 1;
+    margin: 0;
+    font-size: 13px;
+}
+
+.timer-reminder-icon {
+    display: inline-flex;
+    color: var(--warning);
+}
+
+.timer-history-dialog {
+    width: min(660px, calc(100vw - 32px));
+    max-height: min(760px, calc(100vh - 40px));
+    margin: auto;
+    overflow: auto;
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+}
+
+.timer-history-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 22px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.timer-history-head h2 {
+    font-size: 20px;
+}
+
+.timer-history-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px 22px 22px;
+}
+
+.timer-history-entry {
+    padding: 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+}
+
+.timer-history-entry-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.timer-history-entry-head strong {
+    font-size: 13px;
+}
+
+.timer-history-entry p {
+    margin: 0 0 9px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.timer-edit-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.timer-edit-form label {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.timer-edit-form input {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+}
+
+.timer-edit-form .timer-edit-actions {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.timer-history-content .form-message {
+    grid-column: 1 / -1;
+}
+
 .card-menu-btn {
     display: grid;
     place-items: center;
