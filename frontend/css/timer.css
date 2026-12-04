@@ -1,0 +1,25 @@
+/* TaskFlow - Green Theme - matches app */
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#F4F7F3;color:#1A2E22}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:16px 28px;background:#0F3D2E;color:#fff}
+.topbar nav a{color:#C9E7D3;text-decoration:none;margin-left:18px}.topbar nav a.active{color:#fff;font-weight:700}
+.summary-wrap{max-width:900px;margin:0 auto;padding:24px 16px}
+.view-toggle{display:flex;gap:8px;align-items:center;background:#fff;padding:10px;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.05);border:1px solid #E6EFE8}
+.toggle-btn{border:0;padding:10px 20px;border-radius:999px;background:#EAF4EC;color:#1A5D3F;cursor:pointer;font-weight:600}
+.toggle-btn.active{background:#14532D;color:#fff}#datePicker{margin-left:auto;padding:8px;border:1px solid #D6E8DB;border-radius:8px}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+.kpi-card{background:#fff;padding:16px;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.05);border:1px solid #E6EFE8}
+.kpi-card span{color:#6B7F72;font-size:13px}.kpi-card h2{margin:8px 0 4px;color:#0F3D2E}.kpi-card small{color:#9CA3AF}
+.compare-section,.entries-section{background:#fff;padding:18px;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.05);margin-bottom:18px;border:1px solid #E6EFE8}
+.section-head{display:flex;justify-content:space-between;align-items:center}
+.legend{font-size:13px;color:#6B7F72}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px}.dot.est{background:#C8E6D2}.dot.act{background:#178A50}
+.compare-row{padding:14px 0;border-bottom:1px solid #EEF3EF}.compare-row:last-child{border:0}
+.compare-top{display:flex;justify-content:space-between;gap:10px}.green{color:#178A50}.red{color:#D97706}
+.bar-track{position:relative;height:14px;background:#EAF4EC;border-radius:999px;margin:10px 0;overflow:hidden}
+.bar-est{position:absolute;inset:0;background:#DDF0E2}.bar-act{position:absolute;left:0;top:0;bottom:0;background:#178A50;border-radius:999px}.bar-act.over-bar{background:#F59E0B}
+.entry-card{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #EEF3EF}
+.entry-card b{display:block}.tag{background:#EAF4EC;color:#178A50;font-size:11px;padding:3px 8px;border-radius:999px;margin-left:8px}.entry-card small{display:block;color:#6B7F72;margin-top:4px}
+.delete-btn{border:1px solid #FECACA;background:#FEF2F2;color:#DC2626;padding:8px 14px;border-radius:8px;cursor:pointer}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal-overlay.hidden{display:none}.modal{background:#fff;width:90%;max-width:380px;padding:24px;border-radius:16px;text-align:center}
+.modal-icon{font-size:36px}.modal-actions{display:flex;gap:10px;margin-top:18px}.btn-cancel{flex:1;padding:11px;border:1px solid #ddd;background:#fff;border-radius:10px;cursor:pointer}.btn-delete{flex:1;padding:11px;border:0;background:#DC2626;color:#fff;border-radius:10px;cursor:pointer}
+@media(max-width:640px){.kpi-row{grid-template-columns:1fr 1fr}.compare-top{flex-direction:column}}

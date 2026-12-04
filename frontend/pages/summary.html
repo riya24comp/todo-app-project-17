@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summary | Time Tracker</title>
+<link rel="stylesheet" href="../css/timer.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>⏱️ Time Tracker</h1>
+  <nav><a href="timer.html">Timer</a><a href="summary.html" class="active">Summary</a></nav>
+</header>
+
+<main class="summary-wrap">
+  <!-- Toggle -->
+  <div class="view-toggle">
+    <button id="dailyBtn" class="toggle-btn active" onclick="switchView('daily')">Daily</button>
+    <button id="weeklyBtn" class="toggle-btn" onclick="switchView('weekly')">Weekly</button>
+    <input type="date" id="datePicker" value="2026-12-01">
+  </div>
+
+  <!-- KPI Cards -->
+  <section class="kpi-row">
+    <div class="kpi-card"><span>Total Tracked</span><h2 id="totalTime">6h 45m</h2><small>Today</small></div>
+    <div class="kpi-card"><span>Estimated</span><h2>8h 00m</h2><small>Planned</small></div>
+    <div class="kpi-card over"><span>Difference</span><h2>-1h 15m</h2><small>Under estimate</small></div>
+    <div class="kpi-card"><span>Tasks Done</span><h2>4 / 5</h2><small>80% complete</small></div>
+  </section>
+
+  <!-- Estimated vs Actual -->
+  <section class="compare-section">
+    <div class="section-head"><h2>Estimated vs Actual</h2><span class="legend"><i class="dot est"></i> Estimated <i class="dot act"></i> Actual</span></div>
+    <div id="compareList" class="compare-list"></div>
+  </section>
+
+  <!-- Daily / Weekly List -->
+  <section class="entries-section">
+    <h2 id="listTitle">Today's Entries</h2>
+    <div id="entriesList"></div>
+  </section>
+</main>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-icon">🗑️</div>
+    <h3>Delete this entry?</h3>
+    <p id="deleteText">Are you sure you want to delete "UI Design"? This action cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-delete" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const data = [
+  {task:"UI Design - Summary Page", est:120, actual:95, tag:"Design"},
+  {task:"API Integration", est:180, actual:210, tag:"Dev"},
+  {task:"Bug Fixes", est:60, actual:45, tag:"Dev"},
+  {task:"Team Meeting", est:60, actual:60, tag:"Meeting"},
+];
+let toDelete = null;
+function fmt(m){ return Math.floor(m/60)+'h '+ (m%60)+'m'; }
+function render(){
+  document.getElementById('compareList').innerHTML = data.map(d=>{
+    const pct = Math.min(100, Math.round(d.actual/d.est*100));
+    const over = d.actual > d.est;
+    return `<div class="compare-row">
+      <div class="compare-top"><b>${d.task}</b><span class="${over?'red':'green'}">${fmt(d.actual)} / ${fmt(d.est)} • ${over?'+'+(d.actual-d.est)+'m over':'-'+(d.est-d.actual)+'m saved'}</span></div>
+      <div class="bar-track"><div class="bar-est" style="width:100%"></div><div class="bar-act ${over?'over-bar':''}" style="width:${pct}%"></div></div>
+      <small>Estimated ${fmt(d.est)} &nbsp;|&nbsp; Actual ${fmt(d.actual)} &nbsp;|&nbsp; ${pct}%</small>
+    </div>`;
+  }).join('');
+  document.getElementById('entriesList').innerHTML = data.map((d,i)=>`
+    <div class="entry-card"><div><b>${d.task}</b><span class="tag">${d.tag}</span><small>${fmt(d.actual)} tracked</small></div>
+    <button class="delete-btn" onclick="openModal(${i})">Delete</button></div>`).join('');
+}
+function switchView(v){
+  document.getElementById('dailyBtn').classList.toggle('active', v==='daily');
+  document.getElementById('weeklyBtn').classList.toggle('active', v==='weekly');
+  document.getElementById('listTitle').textContent = v==='daily' ? "Today's Entries" : "This Week's Entries";
+}
+function openModal(i){ toDelete=i; document.getElementById('deleteText').textContent = `Are you sure you want to delete "${data[i].task}"? This action cannot be undone.`; document.getElementById('deleteModal').classList.remove('hidden'); }
+function closeModal(){ document.getElementById('deleteModal').classList.add('hidden'); }
+function confirmDelete(){ if(toDelete!==null) data.splice(toDelete,1); closeModal(); render(); }
+render();
+</script>
+</body>
+</html>
