@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0D9488">
+    <meta name="description" content="Review your TaskFlow time tracking activity.">
+    <title>Time Summary | TaskFlow</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="../css/tokens.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/dashboard.css">
+    <link rel="stylesheet" href="../css/timer.css">
+</head>
+
+<body class="app-page" data-page="user-dashboard">
+    <a class="skip-link" href="#mainContent">Skip to summary</a>
+
+    <div class="app-main">
+        <header class="topbar">
+            <div class="topbar-left">
+                <nav class="breadcrumb" aria-label="Breadcrumb">
+                    <a href="user-dashboard.html">Workspace</a>
+                    <span aria-hidden="true">/</span>
+                    <strong aria-current="page">Time summary</strong>
+                </nav>
+            </div>
+            <div class="topbar-right">
+                <a class="btn btn-secondary btn-sm" href="user-dashboard.html">Back to dashboard</a>
+                <button class="icon-btn summary-logout" type="button" data-logout aria-label="Log out">
+                    <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#i-log-out"></use></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="content" id="mainContent">
+            <header class="page-head">
+                <div>
+                    <p class="page-eyebrow">Time tracking</p>
+                    <h1>Your time summary</h1>
+                    <p class="page-sub">See where your time went and how it compares with task estimates.</p>
+                </div>
+                <button class="btn btn-secondary" type="button" id="refreshSummary">
+                    <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#i-refresh"></use></svg>
+                    <span>Refresh</span>
+                </button>
+            </header>
+
+            <section class="summary-controls panel" aria-label="Summary date range">
+                <div class="summary-range" role="group" aria-label="Choose summary range">
+                    <button class="summary-range-btn is-active" type="button" data-range="daily" aria-pressed="true">
+                        Daily
+                    </button>
+                    <button class="summary-range-btn" type="button" data-range="weekly" aria-pressed="false">
+                        Weekly
+                    </button>
+                </div>
+                <label class="summary-date-field" for="summaryDate">
+                    <span>Date</span>
+                    <input type="date" id="summaryDate">
+                </label>
+                <p class="summary-period" id="summaryPeriod" aria-live="polite">Loading selected period…</p>
+            </section>
+
+            <div class="summary-error" id="summaryError" role="alert" hidden>
+                <p id="summaryErrorText"></p>
+                <button class="btn btn-secondary btn-sm" type="button" id="retrySummary">Try again</button>
+            </div>
+
+            <section class="stats-grid summary-stats" aria-label="Time tracking totals" aria-busy="true">
+                <article class="stat-card">
+                    <span class="stat-icon stat-icon-accent" aria-hidden="true">
+                        <svg class="icon"><use href="../assets/icons.svg#i-clock"></use></svg>
+                    </span>
+                    <div><p>Tracked this period</p><strong id="periodTotal">—</strong><small id="periodTotalNote">Timer activity</small></div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-icon stat-icon-info" aria-hidden="true">
+                        <svg class="icon"><use href="../assets/icons.svg#i-target"></use></svg>
+                    </span>
+                    <div><p>Task estimates</p><strong id="estimateTotal">—</strong><small id="estimateNote">For tasks with activity</small></div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-icon stat-icon-warning" aria-hidden="true">
+                        <svg class="icon"><use href="../assets/icons.svg#i-chart"></use></svg>
+                    </span>
+                    <div><p>Lifetime difference</p><strong id="estimateDifference">—</strong><small id="differenceNote">Compared with estimates</small></div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-icon stat-icon-success" aria-hidden="true">
+                        <svg class="icon"><use href="../assets/icons.svg#i-check"></use></svg>
+                    </span>
+                    <div><p>Sessions</p><strong id="sessionCount">—</strong><small id="trackedTaskCount">Tasks tracked</small></div>
+                </article>
+            </section>
+
+            <section class="panel summary-panel" aria-labelledby="activityHeading">
+                <div class="panel-head">
+                    <div class="panel-title">
+                        <h2 id="activityHeading">Activity by day</h2>
+                        <p id="activityCaption">Tracked minutes in the selected period</p>
+                    </div>
+                    <div class="summary-legend" aria-label="Activity legend">
+                        <span><i class="legend-dot legend-recorded"></i>Recorded</span>
+                        <span><i class="legend-dot legend-running"></i>Running</span>
+                    </div>
+                </div>
+                <div class="summary-chart" id="activityChart" aria-live="polite">
+                    <p class="summary-placeholder">Loading activity…</p>
+                </div>
+            </section>
+
+            <section class="panel summary-panel" aria-labelledby="comparisonHeading">
+                <div class="panel-head">
+                    <div class="panel-title">
+                        <h2 id="comparisonHeading">Estimated vs. actual</h2>
+                        <p>Lifetime task totals for tasks tracked in this period</p>
+                    </div>
+                </div>
+                <div class="summary-comparisons" id="comparisonList" aria-live="polite">
+                    <p class="summary-placeholder">Loading task comparisons…</p>
+                </div>
+            </section>
+
+            <section class="panel summary-panel" aria-labelledby="entriesHeading">
+                <div class="panel-head">
+                    <div class="panel-title">
+                        <h2 id="entriesHeading">Time entries</h2>
+                        <p>Entries that started during the selected period</p>
+                    </div>
+                </div>
+                <div class="summary-entries" id="entriesList" aria-live="polite">
+                    <p class="summary-placeholder">Loading time entries…</p>
+                </div>
+                <p class="summary-inline-error" id="entriesError" role="alert" hidden></p>
+                <div class="summary-pagination">
+                    <button class="btn btn-secondary btn-sm" type="button" id="loadMoreEntries" hidden>
+                        Load older entries
+                    </button>
+                </div>
+            </section>
+
+            <p class="summary-status" id="summaryStatus" role="status" aria-live="polite"></p>
+        </main>
+    </div>
+
+    <div class="modal-overlay hidden" id="deleteModal" aria-hidden="true">
+        <section class="modal summary-delete-modal" role="dialog" aria-modal="true" aria-labelledby="deleteHeading"
+            aria-describedby="deleteDescription" tabindex="-1">
+            <span class="summary-delete-icon" aria-hidden="true">
+                <svg class="icon"><use href="../assets/icons.svg#i-trash"></use></svg>
+            </span>
+            <h2 id="deleteHeading">Delete this time entry?</h2>
+            <p id="deleteDescription">This completed time entry will be permanently removed.</p>
+            <p class="summary-inline-error" id="deleteError" role="alert" hidden></p>
+            <div class="summary-modal-actions">
+                <button class="btn btn-secondary" type="button" id="cancelDelete">Cancel</button>
+                <button class="btn btn-danger" type="button" id="confirmDelete">Delete entry</button>
+            </div>
+        </section>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/demo.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/router.js"></script>
+    <script src="../js/summary.js"></script>
+</body>
+
+</html>

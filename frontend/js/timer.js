@@ -17,6 +17,7 @@ const timerState = {
 };
 
 const TIMER_WARNING_MS = 2 * 60 * 60 * 1000;
+const TIMER_RUN_STORAGE_PREFIX = "taskflow_timer_run_v1:";
 const timerHistoryDialog = document.getElementById("timerHistoryDialog");
 const timerHistoryContent = document.getElementById("timerHistoryContent");
 
@@ -33,6 +34,49 @@ function currentTimerElapsedMs() {
     return timerState.intervalStartMs + Math.max(0, performance.now() - timerState.monotonicAnchor);
 }
 
+function currentTaskElapsedMs() {
+    return Math.max(0, timerState.previousMinutes) * 60000 + currentTimerElapsedMs();
+}
+
+function pausedTaskElapsedMs(session) {
+    const cumulativeMinutes = Number(session?.cumulative_duration_minutes);
+    if (Number.isFinite(cumulativeMinutes) && cumulativeMinutes >= 0) {
+        return cumulativeMinutes * 60000;
+    }
+    return Math.max(0, Number(session?.duration_minutes) || 0) * 60000;
+}
+
+function getStoredTimerRunMinutes(taskId) {
+    if (!taskId) return null;
+    try {
+        const stored = localStorage.getItem(`${TIMER_RUN_STORAGE_PREFIX}${taskId}`);
+        if (stored === null || stored.trim() === "") return null;
+        const minutes = Number(stored);
+        return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
+    } catch (error) {
+        console.error("Unable to read timer run progress:", error);
+        return null;
+    }
+}
+
+function storeTimerRunMinutes(taskId, minutes) {
+    if (!taskId) return;
+    try {
+        localStorage.setItem(`${TIMER_RUN_STORAGE_PREFIX}${taskId}`, String(Math.max(0, Number(minutes) || 0)));
+    } catch (error) {
+        console.error("Unable to save timer run progress:", error);
+    }
+}
+
+function clearStoredTimerRun(taskId) {
+    if (!taskId) return;
+    try {
+        localStorage.removeItem(`${TIMER_RUN_STORAGE_PREFIX}${taskId}`);
+    } catch (error) {
+        console.error("Unable to clear timer run progress:", error);
+    }
+}
+
 function formatTimerClock(milliseconds) {
     const seconds = Math.max(0, Math.floor(milliseconds / 1000));
     const hours = Math.floor(seconds / 3600);
@@ -46,14 +90,14 @@ function timerControlsForTask(task) {
     const paused = timerState.pausedSessions.get(id);
     const blocked = !timerState.ready || timerState.busy || Boolean(timerState.activeSession && !active);
     const elapsed = active
-        ? currentTimerElapsedMs()
+        ? currentTaskElapsedMs()
         : paused
-            ? Number(paused.duration_minutes || 0) * 60000
+            ? pausedTaskElapsedMs(paused)
             : 0;
 
     return `
         <div class="timer-controls" data-task-timer="${escapeHTML(id)}">
-            <span class="timer-clock" data-timer-clock="${escapeHTML(id)}" aria-label="Current timer duration">${formatTimerClock(elapsed)}</span>
+            <span class="timer-clock" data-timer-clock="${escapeHTML(id)}" aria-label="Current timer run duration">${formatTimerClock(elapsed)}</span>
             ${active
                 ? `<button type="button" class="timer-button" data-timer-action="pause" data-task-id="${escapeHTML(id)}" ${!timerState.ready || timerState.busy ? "disabled" : ""}>${icon("pause")} Pause</button>
                    <button type="button" class="timer-button" data-timer-action="stop" data-task-id="${escapeHTML(id)}" ${!timerState.ready || timerState.busy ? "disabled" : ""}>${icon("square")} Stop</button>`
@@ -71,7 +115,7 @@ function renderTimerUI() {
 
 function paintTimerClock() {
     const taskId = timerTaskId(timerState.activeSession);
-    const elapsed = currentTimerElapsedMs();
+    const elapsed = currentTaskElapsedMs();
 
     document.querySelectorAll("[data-timer-clock]").forEach(clock => {
         const id = clock.dataset.timerClock;
@@ -79,14 +123,14 @@ function paintTimerClock() {
             clock.textContent = formatTimerClock(elapsed);
         } else {
             const paused = timerState.pausedSessions.get(id);
-            clock.textContent = formatTimerClock(Number(paused?.duration_minutes || 0) * 60000);
+            clock.textContent = formatTimerClock(pausedTaskElapsedMs(paused));
         }
     });
 
     const reminder = document.getElementById("timerReminder");
     const activeSessionId = timerSessionId(timerState.activeSession);
     const shouldRemind = Boolean(activeSessionId)
-        && elapsed > TIMER_WARNING_MS
+        && currentTimerElapsedMs() > TIMER_WARNING_MS
         && timerState.dismissedReminderFor !== activeSessionId;
     if (reminder) reminder.hidden = !shouldRemind;
 }
@@ -110,15 +154,27 @@ async function recoverActiveTimer(showError = true) {
     try {
         const response = await apiGet("/timer/active");
         timerState.pausedSessions = new Map(
-            (Array.isArray(response.paused_sessions) ? response.paused_sessions : [])
-                .map(session => [timerTaskId(session), session])
+            (Array.isArray(response.paused_sessions) ? response.paused_sessions : []).map(session => {
+                const taskId = timerTaskId(session);
+                const storedMinutes = getStoredTimerRunMinutes(taskId);
+                return [
+                    taskId,
+                    {
+                        ...session,
+                        cumulative_duration_minutes: storedMinutes === null
+                            ? Number(session.duration_minutes) || 0
+                            : storedMinutes
+                    }
+                ];
+            })
         );
 
         if (response.active_session) {
+            const taskId = timerTaskId(response.active_session);
             anchorRunningSession(
                 response.active_session,
                 response.server_time,
-                response.previously_logged_minutes,
+                getStoredTimerRunMinutes(taskId) || 0,
                 response.current_elapsed_minutes
             );
         } else {
@@ -140,17 +196,23 @@ function setTimerBusy(busy) {
 }
 
 async function startTaskTimer(taskId) {
+    const paused = timerState.pausedSessions.get(taskId);
     setTimerBusy(true);
     try {
         const response = await apiPost("/timer/start", { task_id: taskId });
         if (!response.session) throw new Error("The timer API returned no active session.");
 
         timerState.pausedSessions.delete(taskId);
+        const previousRunMinutes = paused
+            ? pausedTaskElapsedMs(paused) / 60000
+            : getStoredTimerRunMinutes(taskId) || 0;
+        const runMinutes = response.resumed === true ? previousRunMinutes : 0;
         anchorRunningSession(
             response.session,
             response.server_time,
-            response.previously_logged_minutes
+            runMinutes
         );
+        storeTimerRunMinutes(taskId, runMinutes);
         timerState.dismissedReminderFor = null;
         showToast(response.resumed ? "Timer resumed." : "Timer started.", "success");
     } catch (error) {
@@ -169,7 +231,15 @@ async function pauseTaskTimer() {
     try {
         const response = await apiPost("/timer/pause", { session_id: sessionId });
         if (!response.session) throw new Error("The timer API returned no paused session.");
-        timerState.pausedSessions.set(timerTaskId(response.session), response.session);
+        const previousRunMinutes = Math.max(0, Number(timerState.previousMinutes) || 0);
+        const runMinutes = previousRunMinutes
+            + Math.max(0, Number(response.session.duration_minutes) || 0);
+        const taskId = timerTaskId(response.session);
+        timerState.pausedSessions.set(timerTaskId(response.session), {
+            ...response.session,
+            cumulative_duration_minutes: runMinutes
+        });
+        storeTimerRunMinutes(taskId, runMinutes);
         timerState.activeSession = null;
         timerState.intervalStartMs = 0;
         timerState.previousMinutes = 0;
@@ -194,6 +264,7 @@ async function stopTaskTimer(taskId) {
     try {
         const response = await apiPost("/timer/stop", { session_id: sessionId });
         timerState.pausedSessions.delete(taskId);
+        clearStoredTimerRun(taskId);
         if (active === timerState.activeSession) {
             timerState.activeSession = null;
             timerState.intervalStartMs = 0;
