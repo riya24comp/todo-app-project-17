@@ -30,8 +30,9 @@ Each `TimeSession` document represents **one continuous working interval**. Paus
 ### Critical Frontend Rules
 1. **Session ID changes on Resume:** Pausing closes the current interval (`status: "paused"`). Resuming via `POST /api/timer/start` finalizes the paused interval to `"completed"` and creates a **new** `TimeSession` with a **new `_id`**. Always replace your active `session_id` in frontend state with `response.session._id` whenever `/start` succeeds.
 2. **`previously_logged_minutes` vs. current uninterrupted interval:** `previously_logged_minutes` returned by `/start` and `/active` is the **cumulative historical logged time on that task** across prior completed/paused intervalsâ€”it is **not** the duration of the current uninterrupted running interval (`current_elapsed_minutes`).
-3. **Two-hour warning (`exceeded_two_hours`):** Based strictly on the **current uninterrupted running interval** (`> 120` minutes), never cumulative task time. The backend **never** auto-stops long timers; the frontend should show a non-blocking reminder banner.
-4. **Edit & Delete restrictions:** Only `status === "completed"` sessions (`can_edit: true`, `can_delete: true`) may be edited or deleted. `running` and `paused` sessions return `409 Conflict`.
+3. **Visible timer behavior:** The clock represents the current start-to-stop run, not the task's lifetime total. Preserve paused intervals when `/start` returns `resumed: true`; reset the clock for a fresh start (`resumed: false`) and after stop. Stopping does not remove recorded time from history or summaries.
+4. **Two-hour warning (`exceeded_two_hours`):** Based strictly on the **current uninterrupted running interval** (`> 120` minutes), never cumulative task time. The backend **never** auto-stops long timers; the frontend should show a non-blocking reminder banner.
+5. **Edit & Delete restrictions:** Only `status === "completed"` sessions (`can_edit: true`, `can_delete: true`) may be edited or deleted. `running` and `paused` sessions return `409 Conflict`.
 
 ---
 

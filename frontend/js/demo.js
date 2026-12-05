@@ -134,6 +134,61 @@ const DemoDB = (() => {
         return JSON.parse(JSON.stringify(value));
     }
 
+    function datePartsInTimezone(value, timeZone) {
+        const parts = new Intl.DateTimeFormat("en-US", {
+            timeZone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23"
+        }).formatToParts(new Date(value));
+        const result = {};
+        parts.forEach(part => {
+            if (part.type !== "literal") result[part.type] = Number(part.value);
+        });
+        return result;
+    }
+
+    function localMidnightToUtc(dateString, timeZone) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+        if (!match) throw fail("Invalid date parameter. Expected YYYY-MM-DD");
+
+        const [, yearText, monthText, dayText] = match;
+        const year = Number(yearText);
+        const month = Number(monthText);
+        const day = Number(dayText);
+        const target = Date.UTC(year, month - 1, day);
+        if (new Date(target).toISOString().slice(0, 10) !== dateString) {
+            throw fail("Invalid date parameter. Expected YYYY-MM-DD");
+        }
+
+        let guess = target;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+            const parts = datePartsInTimezone(guess, timeZone);
+            const displayedAsUtc = Date.UTC(
+                parts.year,
+                parts.month - 1,
+                parts.day,
+                parts.hour,
+                parts.minute,
+                parts.second
+            );
+            const adjustment = target - displayedAsUtc;
+            guess += adjustment;
+            if (adjustment === 0) break;
+        }
+        return guess;
+    }
+
+    function addCalendarDays(dateString, offset) {
+        const [year, month, day] = dateString.split("-").map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day + offset));
+        return date.toISOString().slice(0, 10);
+    }
+
     async function request(method, endpoint, body = null) {
         await wait(APP_CONFIG.DEMO_LATENCY);
 
@@ -206,6 +261,192 @@ const DemoDB = (() => {
                     previously_logged_minutes: activeSession ? totalForTask(activeSession.task_id) : 0,
                     current_elapsed_minutes: currentElapsed,
                     exceeded_two_hours: currentElapsed > 120
+                };
+            }
+
+            if (verb === "GET" && parts[1] === "summary" && parts.length === 2) {
+                const params = new URLSearchParams(endpoint.split("?")[1] || "");
+                const range = params.get("range");
+                if (!["daily", "weekly"].includes(range)) {
+                    throw fail("Invalid range parameter. Allowed values: daily, weekly");
+                }
+
+                const timeZone = params.get("timezone") || "UTC";
+                try {
+                    new Intl.DateTimeFormat("en-US", { timeZone }).format(now);
+                } catch (error) {
+                    throw fail("Invalid IANA timezone");
+                }
+
+                const selectedDate = params.get("date") || (() => {
+                    const parts = datePartsInTimezone(now, timeZone);
+                    return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+                })();
+                const startDate = localMidnightToUtc(selectedDate, timeZone);
+                const dayCount = range === "daily" ? 1 : 7;
+                let firstDay = selectedDate;
+                if (range === "weekly") {
+                    const [year, month, day] = selectedDate.split("-").map(Number);
+                    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+                    firstDay = addCalendarDays(selectedDate, -((weekday + 6) % 7));
+                }
+
+                const days = Array.from({ length: dayCount }, (_, index) => {
+                    const date = addCalendarDays(firstDay, index);
+                    const nextDate = addCalendarDays(date, 1);
+                    return {
+                        date,
+                        startMs: localMidnightToUtc(date, timeZone),
+                        endMs: localMidnightToUtc(nextDate, timeZone),
+                        recorded_minutes: 0,
+                        running_minutes: 0,
+                        total_minutes: 0
+                    };
+                });
+                const periodStart = range === "daily" ? startDate : days[0].startMs;
+                const periodEnd = days[days.length - 1].endMs;
+                const taskTotals = new Map();
+                let totalMinutes = 0;
+                let totalSessions = 0;
+
+                sessions.forEach(session => {
+                    const sessionStart = Date.parse(session.start_time);
+                    const sessionEnd = session.status === "running"
+                        ? now.getTime()
+                        : (session.end_time ? Date.parse(session.end_time) : sessionStart);
+                    if (!Number.isFinite(sessionStart) || !Number.isFinite(sessionEnd) || sessionEnd <= sessionStart) return;
+
+                    const clippedStart = Math.max(sessionStart, periodStart);
+                    const clippedEnd = Math.min(sessionEnd, periodEnd);
+                    if (clippedEnd <= clippedStart) return;
+
+                    const overlap = (clippedEnd - clippedStart) / 60000;
+                    totalSessions += 1;
+                    totalMinutes += overlap;
+                    days.forEach(bucket => {
+                        const dayStart = Math.max(clippedStart, bucket.startMs);
+                        const dayEnd = Math.min(clippedEnd, bucket.endMs);
+                        if (dayEnd <= dayStart) return;
+                        const minutes = (dayEnd - dayStart) / 60000;
+                        if (session.status === "running") bucket.running_minutes += minutes;
+                        else bucket.recorded_minutes += minutes;
+                        bucket.total_minutes += minutes;
+                    });
+
+                    const taskTotal = taskTotals.get(session.task_id) || { actual: 0, count: 0 };
+                    taskTotal.actual += overlap;
+                    taskTotal.count += 1;
+                    taskTotals.set(session.task_id, taskTotal);
+                });
+
+                const byTask = Array.from(taskTotals, ([taskId, totals]) => {
+                    const task = db.tasks.find(item => item.id === taskId && item.user_id === user.id);
+                    return {
+                        task_id: taskId,
+                        task_title: task?.title || null,
+                        task_deleted: !task,
+                        estimated_minutes: task && Number.isFinite(Number(task.estimated_time))
+                            ? Number(task.estimated_time)
+                            : null,
+                        estimate_scope: "lifetime_task_estimate",
+                        actual_minutes_in_period: totals.actual,
+                        session_count: totals.count
+                    };
+                });
+
+                return {
+                    range,
+                    timezone: timeZone,
+                    period_start: new Date(periodStart).toISOString(),
+                    period_end: new Date(periodEnd).toISOString(),
+                    server_time: nowIso,
+                    total_minutes: totalMinutes,
+                    total_sessions: totalSessions,
+                    daily_breakdown: days.map(({ date, recorded_minutes, running_minutes, total_minutes }) => ({
+                        date,
+                        recorded_minutes,
+                        running_minutes,
+                        total_minutes
+                    })),
+                    by_task: byTask
+                };
+            }
+
+            if (verb === "GET" && parts[1] === "summary" && parts[2]) {
+                const taskId = parts[2];
+                const task = db.tasks.find(item => item.id === taskId && item.user_id === user.id);
+                if (!task) throw fail("Task not found.", 404);
+
+                const taskSessions = sessions.filter(session => session.task_id === taskId);
+                let recordedMinutes = 0;
+                let runningMinutes = 0;
+                let completedSessionCount = 0;
+                let isRunning = false;
+                let isPaused = false;
+
+                taskSessions.forEach(session => {
+                    if (session.status === "running") {
+                        isRunning = true;
+                        runningMinutes += durationBetween(session.start_time, nowIso);
+                    } else {
+                        if (session.status === "completed") completedSessionCount += 1;
+                        if (session.status === "paused") isPaused = true;
+                        const recorded = Number(session.duration_minutes);
+                        if (Number.isFinite(recorded) && recorded >= 0) recordedMinutes += recorded;
+                    }
+                });
+
+                const estimatedMinutes = task.estimated_time === undefined || task.estimated_time === null
+                    ? null
+                    : Number(task.estimated_time);
+                const actualMinutes = recordedMinutes + runningMinutes;
+                const remainingMinutes = estimatedMinutes === null
+                    ? null
+                    : Math.max(0, estimatedMinutes - actualMinutes);
+                const varianceMinutes = estimatedMinutes === null
+                    ? null
+                    : actualMinutes - estimatedMinutes;
+                const percentUsed = estimatedMinutes > 0
+                    ? actualMinutes / estimatedMinutes * 100
+                    : null;
+
+                return {
+                    task_id: task.id,
+                    task_title: task.title,
+                    estimated_minutes: estimatedMinutes,
+                    recorded_minutes: recordedMinutes,
+                    running_minutes: runningMinutes,
+                    actual_minutes: actualMinutes,
+                    remaining_minutes: remainingMinutes,
+                    variance_minutes: varianceMinutes,
+                    percent_used: percentUsed,
+                    completed_session_count: completedSessionCount,
+                    is_running: isRunning,
+                    is_paused: isPaused,
+                    server_time: nowIso
+                };
+            }
+
+            if (verb === "DELETE" && parts[1] === "delete") {
+                const params = new URLSearchParams(endpoint.split("?")[1] || "");
+                const sessionId = String(body?.session_id || params.get("session_id") || "");
+                const session = sessions.find(item => item._id === sessionId);
+                if (!session) throw fail("Time session not found.", 404);
+                if (session.status !== "completed") {
+                    throw fail("Only completed time entries can be deleted.", 409);
+                }
+
+                const taskId = session.task_id;
+                db.time_sessions = db.time_sessions.filter(item => item._id !== sessionId);
+                persist();
+                const taskTotalMinutes = db.time_sessions
+                    .filter(item => item.user_id === user.id && item.task_id === taskId && item.status !== "running")
+                    .reduce((total, item) => total + Number(item.duration_minutes || 0), 0);
+                return {
+                    message: "Time entry deleted",
+                    deleted_session_id: sessionId,
+                    task_id: taskId,
+                    task_total_minutes: taskTotalMinutes
                 };
             }
 
@@ -305,15 +546,34 @@ const DemoDB = (() => {
             if (verb === "GET" && parts[1] === "sessions") {
                 const params = new URLSearchParams(endpoint.split("?")[1] || "");
                 const taskId = params.get("task_id");
+                const status = params.get("status");
+                const rawFrom = params.get("from");
+                const rawTo = params.get("to");
+                const from = rawFrom === null ? null : Date.parse(rawFrom);
+                const to = rawTo === null ? null : Date.parse(rawTo);
+                if (rawFrom !== null && !Number.isFinite(from)) throw fail("Invalid from timestamp");
+                if (rawTo !== null && !Number.isFinite(to)) throw fail("Invalid to timestamp");
+                if (from !== null && to !== null && from > to) {
+                    throw fail("from timestamp must be before or equal to to timestamp");
+                }
+                if (status && !["running", "paused", "completed"].includes(status)) {
+                    throw fail("Invalid status parameter.");
+                }
                 const filtered = sessions
-                    .filter(session => !taskId || session.task_id === taskId)
+                    .filter(session => {
+                        const start = Date.parse(session.start_time);
+                        return (!taskId || session.task_id === taskId)
+                            && (!status || session.status === status)
+                            && (from === null || start >= from)
+                            && (to === null || start <= to);
+                    })
                     .map(session => {
-                        const task = db.tasks.find(item => item.id === session.task_id);
+                        const task = db.tasks.find(item => item.id === session.task_id && item.user_id === user.id);
                         return {
                             ...clone(session),
-                            task_title: task?.title || "Deleted task",
+                            task_title: task?.title || null,
                             task_deleted: !task,
-                            recorded_duration_minutes: session.duration_minutes,
+                            recorded_duration_minutes: session.status === "running" ? 0 : session.duration_minutes,
                             live_elapsed_minutes: session.status === "running"
                                 ? durationBetween(session.start_time, nowIso)
                                 : 0,
@@ -321,9 +581,16 @@ const DemoDB = (() => {
                             can_delete: session.status === "completed"
                         };
                     })
-                    .sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
-                const page = Math.max(1, Number(params.get("page")) || 1);
-                const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 20));
+                    .sort((a, b) => {
+                        const timeDiff = Date.parse(b.start_time) - Date.parse(a.start_time);
+                        return timeDiff || String(b._id).localeCompare(String(a._id));
+                    });
+                const page = Number(params.get("page") || 1);
+                const limit = Number(params.get("limit") || 20);
+                if (!Number.isInteger(page) || page < 1) throw fail("page must be a positive integer");
+                if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+                    throw fail("limit must be an integer between 1 and 100");
+                }
                 const offset = (page - 1) * limit;
                 const result = filtered.slice(offset, offset + limit);
                 return {
