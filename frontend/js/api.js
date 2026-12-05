@@ -99,6 +99,13 @@ function apiPut(endpoint, body) {
     });
 }
 
+function apiPatch(endpoint, body) {
+    return apiRequest(endpoint, {
+        method: "PATCH",
+        body: JSON.stringify(body)
+    });
+}
+
 function apiDelete(endpoint) {
     return apiRequest(endpoint, { method: "DELETE" });
 }

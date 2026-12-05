@@ -132,6 +132,7 @@ function taskCard(task) {
                 ${taskMenu(task)}
             </div>
             <p>${escapeHTML(task.description || "No description added.")}</p>
+            ${timerControlsForTask(task)}
             <div class="task-card-meta">
                 ${priorityPill(task.priority)}
                 <span class="due-chip ${due.overdue ? "is-overdue" : due.today ? "is-today" : ""}">${icon("calendar")}${escapeHTML(due.label)}</span>
@@ -154,6 +155,7 @@ function taskRow(task) {
             <div class="row-main">
                 <strong>${escapeHTML(task.title)}</strong>
                 <span>${escapeHTML(task.description || "No description added.")}</span>
+                ${timerControlsForTask(task)}
             </div>
             <div class="row-priority">${priorityPill(task.priority)}</div>
             <div class="row-status">${statusPill(task.status)}</div>
@@ -544,6 +546,10 @@ taskListElement?.addEventListener("click", async event => {
 taskListElement?.addEventListener("dragstart", event => {
     const card = event.target.closest(".task-card");
     if (!card) return;
+    if (event.target.closest(".timer-controls")) {
+        event.preventDefault();
+        return;
+    }
 
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", card.dataset.id);

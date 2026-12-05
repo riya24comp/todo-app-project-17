@@ -30,6 +30,11 @@ const taskSchema = new mongoose.Schema({
   due_date: { 
     type: Date 
   },
+  // Synchronized with database/models/Task.js (Task 4: Time Tracking)
+  estimated_time: {
+    type: Number,
+    default: 0
+  }, // Stored in minutes
   created_at: { 
     type: Date, 
     default: Date.now 
